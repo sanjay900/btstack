@@ -701,6 +701,13 @@ void gap_advertisements_set_params(uint16_t adv_int_min, uint16_t adv_int_max, u
  */
 void gap_advertisements_enable(int enabled);
 
+/**
+ * @brief Set the own address type used for advertising only, so a peripheral can advertise from a random static
+ * address (set with hci_le_random_address_set) while scanning and connecting as a central keep the public address
+ * @param own_address_type BD_ADDR_TYPE_LE_PUBLIC or BD_ADDR_TYPE_LE_RANDOM, or 0xff to use the shared own address type
+ */
+void gap_advertisements_set_own_address_type(uint8_t own_address_type);
+
 /** 
  * @brief Set Scan Response Data
  *

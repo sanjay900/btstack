@@ -5621,6 +5621,7 @@ void hci_init(const hci_transport_t *transport, const void *config){
     hci_stack->le_advertisements_interval_max =                         0x0800;
     hci_stack->le_advertisements_type =                                      0;
     hci_stack->le_own_addr_type =                       BD_ADDR_TYPE_LE_PUBLIC;
+    hci_stack->le_advertisements_own_addr_type_override =                 0xff;
     hci_stack->le_advertisements_direct_address_type =  BD_ADDR_TYPE_LE_PUBLIC;
     hci_stack->le_advertisements_channel_map =                            0x07;
     hci_stack->le_advertisements_filter_policy =                             0;
@@ -7147,7 +7148,9 @@ static bool hci_run_general_gap_le(void){
 #ifdef ENABLE_LE_PERIPHERAL
     if (hci_stack->le_advertisements_todo & LE_ADVERTISEMENT_TASKS_SET_PARAMS){
         hci_stack->le_advertisements_todo &= ~LE_ADVERTISEMENT_TASKS_SET_PARAMS;
-        hci_stack->le_advertisements_own_addr_type = hci_stack->le_own_addr_type;
+        hci_stack->le_advertisements_own_addr_type = (hci_stack->le_advertisements_own_addr_type_override != 0xff)
+                                                     ? hci_stack->le_advertisements_own_addr_type_override
+                                                     : hci_stack->le_own_addr_type;
 #ifdef ENABLE_LE_EXTENDED_ADVERTISING
         if (hci_le_extended_advertising_supported()){
             // map advertisment type to advertising event properties
@@ -7575,8 +7578,10 @@ static bool hci_run_general_gap_le(void){
 #endif
 
 #ifdef ENABLE_LE_PERIPHERAL
-    // re-start advertising
-    if (hci_stack->le_advertisements_enabled_for_current_roles && ((hci_stack->le_advertisements_state & LE_ADVERTISEMENT_STATE_ACTIVE) == 0)){
+    // re-start advertising, once the random address it uses is set (the controller rejects it before that)
+    bool advertising_address_ready = (hci_stack->le_advertisements_own_addr_type == BD_ADDR_TYPE_LE_PUBLIC) || hci_stack->le_random_address_set;
+    if (hci_stack->le_advertisements_enabled_for_current_roles && advertising_address_ready &&
+        ((hci_stack->le_advertisements_state & LE_ADVERTISEMENT_STATE_ACTIVE) == 0)){
         // check if advertisements should be enabled given
         hci_stack->le_advertisements_state |= LE_ADVERTISEMENT_STATE_ACTIVE;
         hci_get_own_address_for_addr_type(hci_stack->le_advertisements_own_addr_type, hci_stack->le_advertisements_own_address);
@@ -9834,6 +9839,15 @@ void hci_le_set_own_address_type(uint8_t own_address_type){
     // note: we don't update scan parameters or modify ongoing connection attempts
 #endif
 }
+
+#ifdef ENABLE_LE_PERIPHERAL
+void gap_advertisements_set_own_address_type(uint8_t own_address_type){
+    if (own_address_type == hci_stack->le_advertisements_own_addr_type_override) return;
+    hci_stack->le_advertisements_own_addr_type_override = own_address_type;
+    hci_stack->le_advertisements_todo |= LE_ADVERTISEMENT_TASKS_SET_PARAMS;
+    hci_run();
+}
+#endif
 
 void hci_le_random_address_set(const bd_addr_t random_address){
     log_info("gap_privacy: hci_le_random_address_set %s", bd_addr_to_str(random_address));

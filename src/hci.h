@@ -1392,6 +1392,8 @@ typedef struct {
     bd_addr_t le_advertisements_direct_address;
     uint8_t   le_advertisements_own_addr_type;
     bd_addr_t le_advertisements_own_address;
+    // own address type for advertising only, 0xff = the one shared with scanning and connecting (le_own_addr_type)
+    uint8_t   le_advertisements_own_addr_type_override;
 
     bool     le_advertisements_enabled_for_current_roles;
     uint8_t le_max_number_peripheral_connections;

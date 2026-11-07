@@ -61,6 +61,24 @@ extern "C" {
 
 void le_device_db_tlv_configure(const btstack_tlv_t * btstack_tlv_impl, void * btstack_tlv_context);
 
+/**
+ * @brief decides whether a stored entry is visible, e.g. to keep the bonds made under different local identities apart
+ * @param index of the entry
+ * @param addr_type and addr of the entry
+ * @return false to hide it: btstack sees it as absent, but it keeps its slot and isn't overwritten unless evicted
+ */
+typedef bool (*le_device_db_tlv_filter_t)(int index, int addr_type, const bd_addr_t addr);
+
+/**
+ * @brief set the filter (NULL shows everything) and re-evaluate every entry
+ */
+void le_device_db_tlv_set_filter(le_device_db_tlv_filter_t filter);
+
+/**
+ * @brief re-evaluate every entry against the filter, after what it depends on changed
+ */
+void le_device_db_tlv_refresh(void);
+
 /* API_END */
 
 #if defined __cplusplus

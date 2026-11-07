@@ -94,8 +94,14 @@ typedef struct le_device_db_entry_t {
 #endif
 
 // only stores if entry present
+#define ENTRY_EMPTY   0u
+#define ENTRY_VISIBLE 1u
+// stored, but the filter hides it: it keeps its slot, and the rest of btstack sees it as absent
+#define ENTRY_HIDDEN  2u
 static uint8_t  entry_map[NVM_NUM_DEVICE_DB_ENTRIES];
+// counts visible entries only
 static uint32_t num_valid_entries;
+static le_device_db_tlv_filter_t le_device_db_tlv_filter;
 
 static const btstack_tlv_t * le_device_db_tlv_btstack_tlv_impl;
 static       void *          le_device_db_tlv_btstack_tlv_context;
@@ -111,7 +117,7 @@ static uint32_t le_device_db_tlv_tag_for_index(uint8_t index){
 
 // @return success
 // @param index = entry_pos
-static bool le_device_db_tlv_fetch(int index, le_device_db_entry_t * entry){
+static bool le_device_db_tlv_fetch_raw(int index, le_device_db_entry_t * entry){
     btstack_assert(le_device_db_tlv_btstack_tlv_impl != NULL);
     btstack_assert(index >= 0);
     btstack_assert(index < NVM_NUM_DEVICE_DB_ENTRIES);
@@ -119,6 +125,14 @@ static bool le_device_db_tlv_fetch(int index, le_device_db_entry_t * entry){
     uint32_t tag = le_device_db_tlv_tag_for_index(index);
     int size = le_device_db_tlv_btstack_tlv_impl->get_tag(le_device_db_tlv_btstack_tlv_context, tag, (uint8_t*) entry, sizeof(le_device_db_entry_t));
 	return size == sizeof(le_device_db_entry_t);
+}
+
+// @return success, false for hidden entries
+// @param index = entry_pos
+static bool le_device_db_tlv_fetch(int index, le_device_db_entry_t * entry){
+    if ((index < 0) || (index >= NVM_NUM_DEVICE_DB_ENTRIES)) return false;
+    if (entry_map[index] != ENTRY_VISIBLE) return false;
+    return le_device_db_tlv_fetch_raw(index, entry);
 }
 
 // @return success
@@ -151,9 +165,13 @@ static void le_device_db_tlv_scan(void){
     for (i=0;i<NVM_NUM_DEVICE_DB_ENTRIES;i++){
         // lookup entry
         le_device_db_entry_t entry;
-        if (!le_device_db_tlv_fetch(i, &entry)) continue;
+        if (!le_device_db_tlv_fetch_raw(i, &entry)) continue;
 
-        entry_map[i] = 1;
+        if ((le_device_db_tlv_filter != NULL) && !le_device_db_tlv_filter(i, entry.addr_type, entry.addr)){
+            entry_map[i] = ENTRY_HIDDEN;
+            continue;
+        }
+        entry_map[i] = ENTRY_VISIBLE;
         num_valid_entries++;
     }
     log_info("num valid le device entries %u", (unsigned int) num_valid_entries);
@@ -183,8 +201,8 @@ void le_device_db_remove(int index){
     btstack_assert(index >= 0);
     btstack_assert(index < le_device_db_max_count());
     
-    // check if entry exists
-    if (entry_map[index] == 0u) return; 
+    // check if entry exists (hidden ones can't be removed either)
+    if (entry_map[index] != ENTRY_VISIBLE) return;
 
 	// delete entry in TLV
 	le_device_db_tlv_delete(index);
@@ -208,11 +226,11 @@ int le_device_db_add(int addr_type, bd_addr_t addr, sm_key_t irk){
 	// find unused entry in the used list
     int i;
     for (i=0;i<NVM_NUM_DEVICE_DB_ENTRIES;i++){
-         if (entry_map[i] != 0u) {
+         if (entry_map[i] != ENTRY_EMPTY) {
             le_device_db_entry_t entry;
-            le_device_db_tlv_fetch(i, &entry);
-            // found addr?
-            if ((memcmp(addr, entry.addr, 6) == 0) && (addr_type == entry.addr_type)){
+            le_device_db_tlv_fetch_raw(i, &entry);
+            // found addr? Only a visible entry is the same bond, a hidden one belongs to someone else
+            if ((entry_map[i] == ENTRY_VISIBLE) && (memcmp(addr, entry.addr, 6) == 0) && (addr_type == entry.addr_type)){
                 index_for_addr = i;
             }
             // update highest seq nr
@@ -239,6 +257,8 @@ int le_device_db_add(int addr_type, bd_addr_t addr, sm_key_t irk){
         index_to_use = index_for_empty;
     } else if (index_for_lowest_seq_nr >= 0){
         index_to_use = index_for_lowest_seq_nr;
+        // evicting a hidden entry adds a visible one
+        new_entry = entry_map[index_to_use] == ENTRY_HIDDEN;
     } else {
         // should not happen
         return -1;
@@ -268,7 +288,7 @@ int le_device_db_add(int addr_type, bd_addr_t addr, sm_key_t irk){
         return -1;
     }
     // set in entry_mape
-    entry_map[index_to_use] = 1;
+    entry_map[index_to_use] = ENTRY_VISIBLE;
 
     // keep track - don't increase if old entry found or replaced
     if (new_entry){
@@ -462,7 +482,7 @@ void le_device_db_dump(void){
     uint32_t i;
 
     for (i=0;i<NVM_NUM_DEVICE_DB_ENTRIES;i++){
-        if (!entry_map[i]) continue;
+        if (entry_map[i] != ENTRY_VISIBLE) continue;
 		// fetch entry
 		le_device_db_entry_t entry;
 		le_device_db_tlv_fetch(i, &entry);
@@ -479,5 +499,15 @@ void le_device_db_dump(void){
 void le_device_db_tlv_configure(const btstack_tlv_t * btstack_tlv_impl, void * btstack_tlv_context){
 	le_device_db_tlv_btstack_tlv_impl = btstack_tlv_impl;
 	le_device_db_tlv_btstack_tlv_context = btstack_tlv_context;
+    le_device_db_tlv_scan();
+}
+
+void le_device_db_tlv_set_filter(le_device_db_tlv_filter_t filter){
+    le_device_db_tlv_filter = filter;
+    le_device_db_tlv_refresh();
+}
+
+void le_device_db_tlv_refresh(void){
+    if (le_device_db_tlv_btstack_tlv_impl == NULL) return;
     le_device_db_tlv_scan();
 }

@@ -2576,8 +2576,11 @@ static void sm_run_distribute_keys(sm_connection_t * connection){
         switch (gap_random_address_get_mode()){
             case GAP_RANDOM_ADDRESS_TYPE_OFF:
             case GAP_RANDOM_ADDRESS_TYPE_STATIC:
-                // public or static random
-                gap_le_get_own_address(&buffer[1], local_address);
+                // public or static random: the address this connection uses, which as a peripheral can differ from
+                // the shared own address (gap_advertisements_set_own_address_type). A host keys the bond by the identity
+                // address, so it has to be the one we advertise from, or it won't recognise us when we come back.
+                buffer[1] = connection->sm_own_addr_type;
+                memcpy(local_address, connection->sm_own_address, 6);
                 break;
             case GAP_RANDOM_ADDRESS_NON_RESOLVABLE:
             case GAP_RANDOM_ADDRESS_RESOLVABLE:

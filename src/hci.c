@@ -5362,6 +5362,13 @@ static void packet_handler(uint8_t packet_type, uint8_t *packet, uint16_t size){
             break;
         case HCI_ACL_DATA_PACKET:
             acl_handler(packet, size);
+#ifdef ENABLE_HCI_CONTROLLER_TO_HOST_FLOW_CONTROL
+            // Return the controller's credit for this packet now. Only hci_run() sends Host Number Of
+            // Completed Packets, and nothing else runs it for incoming data: with only a few credits
+            // (HCI_HOST_ACL_PACKET_NUM) the controller then holds everything else back until some
+            // unrelated event or send comes along, which bunched up and dropped controller reports.
+            hci_run();
+#endif
             break;
 #ifdef ENABLE_CLASSIC
         case HCI_SCO_DATA_PACKET:

@@ -227,6 +227,12 @@ void l2cap_set_classic_incoming_security_level_override(
     gap_security_level_t (*callback)(const bd_addr_t address, uint16_t psm, gap_security_level_t required_level)){
     l2cap_classic_incoming_security_level_override = callback;
 }
+static btstack_packet_handler_t (*l2cap_classic_incoming_handler_override)(const bd_addr_t address, uint16_t psm, btstack_packet_handler_t handler);
+
+void l2cap_set_classic_incoming_handler_override(
+    btstack_packet_handler_t (*callback)(const bd_addr_t address, uint16_t psm, btstack_packet_handler_t handler)){
+    l2cap_classic_incoming_handler_override = callback;
+}
 static uint8_t l2cap_require_security_level2_for_outgoing_sdp;
 static bd_addr_t l2cap_outgoing_classic_addr;
 #endif
@@ -3236,8 +3242,13 @@ static void l2cap_handle_connection_request(hci_con_handle_t handle, uint8_t sig
         }
     }
 
+    btstack_packet_handler_t packet_handler = service->packet_handler;
+    if (l2cap_classic_incoming_handler_override != NULL){
+        packet_handler = (*l2cap_classic_incoming_handler_override)(hci_connection->address, psm, packet_handler);
+    }
+
     // alloc structure
-    l2cap_channel_t * channel = l2cap_create_channel_entry(service->packet_handler, L2CAP_CHANNEL_TYPE_CLASSIC, hci_connection->address, BD_ADDR_TYPE_ACL,
+    l2cap_channel_t * channel = l2cap_create_channel_entry(packet_handler, L2CAP_CHANNEL_TYPE_CLASSIC, hci_connection->address, BD_ADDR_TYPE_ACL,
     psm, service->mtu, required_level);
     if (!channel){
         l2cap_register_signaling_response(handle, CONNECTION_REQUEST, sig_id, source_cid, L2CAP_CONNECTION_RESULT_NO_RESOURCES_AVAILABLE);

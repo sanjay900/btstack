@@ -148,6 +148,13 @@ void hid_host_init(uint8_t * hid_descriptor_storage, uint16_t hid_descriptor_sto
 void hid_host_set_accept_incoming(bool accept);
 
 /**
+ * @brief Packet handler for incoming HID channels the application routes to the host with
+ *        l2cap_set_classic_incoming_handler_override, while the HID PSMs belong to a local HID device.
+ *        Those are accepted even with hid_host_set_accept_incoming(false).
+ */
+btstack_packet_handler_t hid_host_get_routed_incoming_handler(void);
+
+/**
  * @brief Register callback for the HID Host. 
  * @param callback
  */

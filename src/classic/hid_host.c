@@ -79,6 +79,8 @@ static uint16_t           hid_host_sdp_context_control_cid = 0;
 static btstack_linked_list_t hid_host_connections;
 static uint16_t              hid_host_cid_counter = 0;
 static bool                 hid_host_accept_incoming = false;
+// Set while handling a channel the application routed to us with l2cap_set_classic_incoming_handler_override
+static bool                 hid_host_routed_incoming = false;
 
 // lower layer callbacks
 static btstack_context_callback_registration_t hid_host_handle_sdp_client_query_request;
@@ -888,7 +890,7 @@ static void hid_host_packet_handler(uint8_t packet_type, uint16_t channel, uint8
 
                     switch (l2cap_event_incoming_connection_get_psm(packet)){
                         case PSM_HID_CONTROL:
-                            if (!hid_host_accept_incoming){
+                            if (!hid_host_accept_incoming && !hid_host_routed_incoming){
                                 l2cap_decline_connection(channel);
                                 break;
                             }
@@ -1202,6 +1204,16 @@ void hid_host_init(uint8_t * hid_descriptor_storage, uint16_t hid_descriptor_sto
     // Outbound host connections bind directly to hid_host_packet_handler.
     // Incoming HID PSMs are owned by the HID device implementation so it can
     // coexist with a local Classic HID device such as the Wii Remote.
+}
+
+static void hid_host_routed_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size){
+    hid_host_routed_incoming = true;
+    hid_host_packet_handler(packet_type, channel, packet, size);
+    hid_host_routed_incoming = false;
+}
+
+btstack_packet_handler_t hid_host_get_routed_incoming_handler(void){
+    return &hid_host_routed_packet_handler;
 }
 
 void hid_host_set_accept_incoming(bool accept){

@@ -547,6 +547,15 @@ uint8_t l2cap_register_service(btstack_packet_handler_t packet_handler, uint16_t
 void l2cap_set_classic_incoming_security_level_override(
     gap_security_level_t (*callback)(const bd_addr_t address, uint16_t psm, gap_security_level_t required_level));
 
+/**
+ * @brief Let the application hand an incoming Classic channel to a different packet handler than
+ *        the registered service's, per remote device. Used to share the HID PSMs between a local
+ *        HID device and the HID host. Pass NULL to remove.
+ * @param callback returns the handler for the channel, given the service's
+ */
+void l2cap_set_classic_incoming_handler_override(
+    btstack_packet_handler_t (*callback)(const bd_addr_t address, uint16_t psm, btstack_packet_handler_t handler));
+
 /** 
  * @brief Unregisters L2CAP service with given PSM.
  */

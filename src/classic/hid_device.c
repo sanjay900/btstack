@@ -336,6 +336,8 @@ static inline void hid_device_emit_connected_event(hid_device_t * context, uint8
     pos += 2;
     event[pos++] = context->incoming;
     event[1] = pos - 2;
+    // a channel can still finish opening after hid_device_deinit()
+    if (hid_device_callback == NULL) return;
     hid_device_callback(HCI_EVENT_PACKET, context->cid, &event[0], pos);
 }   
 
@@ -348,6 +350,8 @@ static inline void hid_device_emit_event(hid_device_t * context, uint8_t subeven
     little_endian_store_16(event,pos,context->cid);
     pos+=2;
     event[1] = pos - 2;
+    // a channel can still finish opening after hid_device_deinit()
+    if (hid_device_callback == NULL) return;
     hid_device_callback(HCI_EVENT_PACKET, context->cid, &event[0], pos);
 }
 
@@ -857,6 +861,9 @@ void hid_device_init(bool boot_protocol_mode_supported, uint16_t descriptor_len,
 }
 
 void hid_device_deinit(void){
+    // otherwise the PSMs keep routing to us with no callback, and nothing else (HID host) can register them
+    l2cap_unregister_service(PSM_HID_INTERRUPT);
+    l2cap_unregister_service(PSM_HID_CONTROL);
     hid_device_callback = NULL;
     hci_device_get_report = NULL;
     hci_device_set_report = NULL;

@@ -201,6 +201,9 @@ static void hci_emit_connection_complete(bd_addr_t address, hci_con_handle_t con
 static gap_security_level_t gap_security_level_for_connection(hci_connection_t * connection);
 static void hci_emit_security_level(hci_con_handle_t con_handle, gap_security_level_t level, uint8_t status);
 static void hci_connection_timeout_handler(btstack_timer_source_t *timer);
+#ifdef ENABLE_CLASSIC
+static uint32_t hci_incoming_class_of_device;
+#endif
 static void hci_connection_timestamp(hci_connection_t *connection);
 static void hci_emit_l2cap_check_timeout(hci_connection_t *conn);
 static void gap_inquiry_explode(uint8_t *packet, uint16_t size);
@@ -4554,6 +4557,8 @@ static void event_handler(uint8_t *packet, uint16_t size){
                 break;
             }
 
+            // lets the connection filter see who is asking
+            hci_incoming_class_of_device = little_endian_read_24(packet, 8);
             if (hci_stack->gap_classic_accept_callback != NULL){
                 if ((*hci_stack->gap_classic_accept_callback)(addr, link_type) == 0){
                     hci_stack->decline_reason = ERROR_CODE_CONNECTION_REJECTED_DUE_TO_SECURITY_REASONS;
@@ -10523,6 +10528,10 @@ HCI_STATE hci_get_state(void){
 }
 
 #ifdef ENABLE_CLASSIC
+uint32_t gap_classic_incoming_class_of_device(void){
+    return hci_incoming_class_of_device;
+}
+
 void gap_register_classic_connection_filter(int (*accept_callback)(bd_addr_t addr, hci_link_type_t link_type)){
     hci_stack->gap_classic_accept_callback = accept_callback;
 }

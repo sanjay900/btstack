@@ -517,6 +517,11 @@ void gap_set_minimal_service_security_level(gap_security_level_t security_level)
  */
 void gap_register_classic_connection_filter(int (*accept_callback)(bd_addr_t addr, hci_link_type_t link_type));
 
+/**
+ * @brief Class of device of the incoming connection request being filtered, for use inside the connection filter
+ */
+uint32_t gap_classic_incoming_class_of_device(void);
+
 /* Configure Secure Simple Pairing */
 
 /**
